@@ -163,6 +163,11 @@ class SdrSource(ABC):
         self.wireEvents()
 
         self.port = getAvailablePort()
+        # A2 DC-block: 中继监听口（TcpSource 连这里），与 connector 数据口 self.port 区分
+        self.relayPort = getAvailablePort()
+        while self.relayPort == self.port:
+            self.relayPort = getAvailablePort()
+        self.relayProcess = None
         self.monitor = None
         self.clients = []
         self.spectrumClients = []
@@ -310,7 +315,7 @@ class SdrSource(ABC):
     def _getTcpSource(self):
         with self.modificationLock:
             if self.tcpSource is None:
-                self.tcpSource = TcpSource(self.port, self._getTcpSourceFormat())
+                self.tcpSource = TcpSource(self.relayPort, self._getTcpSourceFormat())
         return self.tcpSource
 
     def _cancelRestart(self):
@@ -326,6 +331,7 @@ class SdrSource(ABC):
     def getBuffer(self):
         if self.buffer is None:
             self.buffer = Buffer(Format.COMPLEX_FLOAT)
+            # A2: TcpSource 连中继(relayPort)，中继做复数去DC后再喂 self.buffer
             self._getTcpSource().setWriter(self.buffer)
         return self.buffer
 
@@ -423,6 +429,14 @@ class SdrSource(ABC):
             if not available:
                 failed = True
 
+            if not failed:
+                # A2: 拉起 DC-block TCP 中继 (relayPort -> connector self.port)
+                try:
+                    self._startRelay()
+                except Exception:
+                    self.logger.exception("Exception while starting DC-block relay")
+                    failed = True
+
             try:
                 self.postStart()
             except Exception:
@@ -471,6 +485,33 @@ class SdrSource(ABC):
         # check current profile and the overall source setting
         return "key_locked" in self.props and self.props["key_locked"]
 
+    def _startRelay(self):
+        self._stopRelay()
+        self.relayProcess = subprocess.Popen(
+            ["/opt/dcblock_relay", str(self.relayPort), "127.0.0.1", str(self.port)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        time.sleep(0.3)
+        if self.relayProcess.poll() is not None:
+            raise RuntimeError("dcblock relay exited immediately rc={0}".format(self.relayProcess.returncode))
+        self.logger.info("DC-block relay started on port {0} -> {1}".format(self.relayPort, self.port))
+
+    def _stopRelay(self):
+        if self.relayProcess is not None:
+            try:
+                os.killpg(os.getpgid(self.relayProcess.pid), signal.SIGTERM)
+            except (ProcessLookupError, AttributeError):
+                pass
+            try:
+                self.relayProcess.wait(timeout=5)
+            except Exception:
+                try:
+                    os.killpg(os.getpgid(self.relayProcess.pid), signal.SIGKILL)
+                except Exception:
+                    pass
+            self.relayProcess = None
+
     def stop(self):
         with self.modificationLock:
             # make sure we do not restart after stop
@@ -502,6 +543,7 @@ class SdrSource(ABC):
                 self.tcpSource.stop()
                 self.tcpSource = None
 
+            self._stopRelay()
             self.buffer = None
 
     def shutdown(self):
