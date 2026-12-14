@@ -9,9 +9,26 @@ function DemodulatorPanel(el) {
     var displayEl = el.find('.webrx-actual-freq')
     this.tuneableFrequencyDisplay = displayEl.tuneableFrequencyDisplay();
     displayEl.on('frequencychange', function(event, freq) {
+        // 手动改频：窗口内直接调 offset；窗口外请求服务端重调 SDR 中心，实现任意频率直达
         var demod = self.getDemodulator();
+        if (!demod) return;
         var delta = demod.get_modulation() === 'cw'? UI.getCwOffset() : 0;
-        demod.set_offset_frequency(freq - self.center_freq - delta);
+        var offset = freq - self.center_freq - delta;
+        if (Math.abs(offset) <= bandwidth / 2) {
+            // 目标在当前采样窗口内：照旧调谐
+            demod.set_offset_frequency(offset);
+        } else if (freq >= 0) {
+            // 目标超出当前窗口：发 setfrequency 让 SDR 把中心重调到该频率，再把解调落在新中心
+            var key = self.getMagicKey ? self.getMagicKey() : '';
+            if (typeof ws !== 'undefined' && ws) {
+                ws.send(JSON.stringify({
+                    "type": "setfrequency", "params": { "frequency": freq, "key": key }
+                }));
+                if (typeof UI !== 'undefined' && UI.toggleScanner) UI.toggleScanner(false);
+            }
+            // 中心更新后，解调归位到新中心（= 目标频率）
+            demod.set_offset_frequency(0);
+        }
     });
 
     this.mouseFrequencyDisplay = el.find('.webrx-mouse-freq').frequencyDisplay();
