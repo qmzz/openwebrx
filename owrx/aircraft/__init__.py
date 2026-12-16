@@ -238,8 +238,11 @@ class AircraftParser(TextParser):
                     out[ACARS_FIELDS[key]] = value
 
         # Parse position reports
-        if "message" in out and out["message"].startswith("POS"):
-            self.parsePosReport(out["message"], out)
+        if "message" in out:
+            if out["message"].startswith("POS"):
+                self.parsePosReport(out["message"], out)
+            elif "POSRPT" in out["message"]:
+                self.parsePosRpt(out["message"], out)
 
         # Parse frequency change requests
         if label == ":;":
@@ -461,6 +464,65 @@ class AircraftParser(TextParser):
 
         # Done
         return True
+
+    # Parse AOC-900 standard ACARS position report ("POSRPT" format)
+    # Example: "3N01 POSRPT 1560/15 WBKK/ZBAD .9M-RAP /POS N19392E115314/ALT +33998/MCH 754/FOB 0091/ETA 1506"
+    def parsePosRpt(self, text, out):
+        posrpt = text.find("POSRPT")
+        if posrpt < 0:
+            return False
+        posrpt = text[posrpt:]
+        logger.debug(f"Parsing POSRPT position report: '{posrpt}'...")
+
+        # Parse flight route and aircraft registration
+        m = re.match(r"POSRPT\s+([0-9]+)/([0-9]+)\s+([A-Z0-9]{4})/([A-Z0-9]{4})\s+\.?([A-Z0-9-]+)", posrpt)
+        if m:
+            if "origin" not in out:
+                out["origin"] = m.group(3)
+            if "destination" not in out:
+                out["destination"] = m.group(4)
+            if "aircraft" not in out:
+                out["aircraft"] = m.group(5)
+
+        # Parse current position
+        m = re.search(r"/POS\s+([NS])([0-9]+)([WE])([0-9]+)", posrpt)
+        if not m:
+            return False
+        lat = self.parsePosRptCoord(m.group(2))
+        lon = self.parsePosRptCoord(m.group(4))
+        if lat is None or lon is None:
+            return False
+        out["lat"] = lat * (1 if m.group(1) == "N" else -1)
+        out["lon"] = lon * (1 if m.group(3) == "E" else -1)
+
+        # Parse altitude
+        m = re.search(r"/ALT\s*([+-]?[0-9]+)", posrpt)
+        if m:
+            out["altitude"] = abs(int(m.group(1)))
+
+        # Parse estimated time of arrival
+        m = re.search(r"/ETA\s*([0-9]{4})", posrpt)
+        if m:
+            out["eta"] = m.group(1)
+
+        # Done
+        return True
+
+    # Convert coordinate digits ("ddmmt"/"dddmmt" = degrees, minutes, tenths) to fractional degrees
+    @staticmethod
+    def parsePosRptCoord(digits):
+        if len(digits) == 4:
+            deg = int(digits[:2])
+            minutes = int(digits[2:])
+        elif len(digits) == 5:
+            deg = int(digits[:2])
+            minutes = int(digits[2:]) / 10
+        elif len(digits) == 6:
+            deg = int(digits[:3])
+            minutes = int(digits[3:]) / 10
+        else:
+            return None
+        return deg + minutes / 60
 
 
 #
