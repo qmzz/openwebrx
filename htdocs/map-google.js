@@ -202,6 +202,11 @@ MapManager.prototype.processUpdates = function(updates) {
                 // Update marker attributes and age
                 marker.update(update);
 
+                // Keep a simple position history for aircraft markers
+                if (TRAIL_MODES.indexOf(update.mode) >= 0) {
+                    self.updateTrail(marker, update.location);
+                }
+
                 // Assign marker to map
                 marker.setMap(self.mman.isEnabled(update.mode)? map : null);
 
@@ -257,4 +262,43 @@ MapManager.prototype.processUpdates = function(updates) {
             break;
         }
     });
+};
+
+//
+// Simple aircraft tracks: remember recent positions and draw a polyline
+//
+var TRAIL_MODES = ['HFDL', 'VDL2', 'ADSB', 'ACARS', 'UAT'];
+var TRAIL_MAX_POINTS = 24;
+var TRAIL_MIN_STEP = 0.005; // degrees (~500 m): ignore repeated/near-identical reports
+
+MapManager.prototype.updateTrail = function(marker, loc) {
+    var lat = loc.lat, lon = loc.lon;
+    if (typeof lat !== 'number' || typeof lon !== 'number') return;
+
+    if (!marker.trail) {
+        // Wrap setMap() so the polyline follows the marker's visibility/removal
+        var origSetMap = marker.setMap;
+        marker.setMap = function(m) {
+            origSetMap.call(this, m);
+            if (this.trail) this.trail.line.setMap(m ? m : null);
+        };
+        marker.trail = {
+            pts: [],
+            line: new google.maps.Polyline({
+                path: [],
+                strokeColor: '#00d0ff',
+                strokeOpacity: 0.85,
+                strokeWeight: 2,
+                clickable: false
+            })
+        };
+    }
+
+    var pts = marker.trail.pts;
+    var last = pts.length ? pts[pts.length - 1] : null;
+    if (!last || Math.abs(last[0] - lat) > TRAIL_MIN_STEP || Math.abs(last[1] - lon) > TRAIL_MIN_STEP) {
+        pts.push([lat, lon]);
+        if (pts.length > TRAIL_MAX_POINTS) pts.shift();
+        marker.trail.line.setPath(pts.map(function(p) { return { lat: p[0], lng: p[1] }; }));
+    }
 };
