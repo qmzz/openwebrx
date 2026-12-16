@@ -204,7 +204,7 @@ MapManager.prototype.processUpdates = function(updates) {
 
                 // Keep a simple position history for aircraft markers
                 if (TRAIL_MODES.indexOf(update.mode) >= 0) {
-                    self.updateTrail(marker, update.location);
+                    self.updateTrail(update.callsign, marker, update.location);
                 }
 
                 // Assign marker to map
@@ -267,38 +267,106 @@ MapManager.prototype.processUpdates = function(updates) {
 //
 // Simple aircraft tracks: remember recent positions and draw a polyline
 //
+// Trail history lives in trailStore (keyed by callsign), NOT on the marker:
+// the marker manager is cleared whenever the map websocket reconnects, so
+// marker-attached history would silently vanish ("planes stay, lines gone").
+// History is also mirrored to localStorage so a page reload keeps the lines.
+//
 var TRAIL_MODES = ['HFDL', 'VDL2', 'ADSB', 'ACARS', 'UAT'];
 var TRAIL_MAX_POINTS = 24;
 var TRAIL_MIN_STEP = 0.005; // degrees (~500 m): ignore repeated/near-identical reports
+var TRAIL_STORE_KEY = 'openwebrx-map-trails';
+var TRAIL_STORE_TTL = 4 * 3600 * 1000;
+var TRAIL_JUMP_RESET = 1.0; // degrees: gap > ~110 km means a new leg, drop old points
+var trailStore = {};        // callsign -> { pts: [[lat, lon], ...], line, last }
 
-MapManager.prototype.updateTrail = function(marker, loc) {
+(function() {
+    try {
+        var saved = JSON.parse(localStorage.getItem(TRAIL_STORE_KEY) || '{}');
+        var cutoff = Date.now() - TRAIL_STORE_TTL;
+        for (var cs in saved) {
+            if (saved[cs] && saved[cs].pts && saved[cs].pts.length && saved[cs].last > cutoff) {
+                trailStore[cs] = {
+                    pts: saved[cs].pts.slice(-TRAIL_MAX_POINTS),
+                    last: saved[cs].last
+                };
+            }
+        }
+    } catch (e) { /* ignore broken storage */ }
+})();
+
+function saveTrails() {
+    try {
+        var out = {};
+        for (var cs in trailStore) {
+            out[cs] = { pts: trailStore[cs].pts, last: trailStore[cs].last };
+        }
+        localStorage.setItem(TRAIL_STORE_KEY, JSON.stringify(out));
+    } catch (e) { /* storage unavailable */ }
+}
+
+// Periodically drop stale history and make sure every line is attached
+// exactly when its marker is (self-heals after zoom/re-render oddities).
+setInterval(function() {
+    var cutoff = Date.now() - TRAIL_STORE_TTL;
+    var changed = false;
+    for (var cs in trailStore) {
+        var tr = trailStore[cs];
+        if (!tr.last || tr.last < cutoff) {
+            if (tr.line) tr.line.setMap(null);
+            delete trailStore[cs];
+            changed = true;
+        }
+    }
+    if (changed) saveTrails();
+
+    var ms = mapManager.mman.markers;
+    for (var id in ms) {
+        var mk = ms[id];
+        if (mk.trail && mk.trail.line) {
+            var want = mk.getMap() ? map : null;
+            if (mk.trail.line.getMap() !== want) mk.trail.line.setMap(want);
+        }
+    }
+}, 5000);
+
+MapManager.prototype.updateTrail = function(callsign, marker, loc) {
     var lat = loc.lat, lon = loc.lon;
     if (typeof lat !== 'number' || typeof lon !== 'number') return;
 
-    if (!marker.trail) {
-        // Wrap setMap() so the polyline follows the marker's visibility/removal
-        var origSetMap = marker.setMap;
-        marker.setMap = function(m) {
-            origSetMap.call(this, m);
-            if (this.trail) this.trail.line.setMap(m ? m : null);
-        };
-        marker.trail = {
-            pts: [],
-            line: new google.maps.Polyline({
-                path: [],
-                strokeColor: '#00d0ff',
-                strokeOpacity: 0.85,
-                strokeWeight: 2,
-                clickable: false
-            })
-        };
+    var tr = trailStore[callsign];
+    if (!tr) tr = trailStore[callsign] = { pts: [], last: 0 };
+    tr.last = Date.now();
+
+    if (!tr.line) {
+        tr.line = new google.maps.Polyline({
+            path: tr.pts.map(function(p) { return { lat: p[0], lng: p[1] }; }),
+            strokeColor: '#00d0ff',
+            strokeOpacity: 0.85,
+            strokeWeight: 2,
+            clickable: false
+        });
     }
 
-    var pts = marker.trail.pts;
+    var pts = tr.pts;
     var last = pts.length ? pts[pts.length - 1] : null;
+    if (last && (Math.abs(last[0] - lat) > TRAIL_JUMP_RESET || Math.abs(last[1] - lon) > TRAIL_JUMP_RESET)) {
+        pts.length = 0; // teleport: start a fresh leg
+    }
     if (!last || Math.abs(last[0] - lat) > TRAIL_MIN_STEP || Math.abs(last[1] - lon) > TRAIL_MIN_STEP) {
         pts.push([lat, lon]);
         if (pts.length > TRAIL_MAX_POINTS) pts.shift();
-        marker.trail.line.setPath(pts.map(function(p) { return { lat: p[0], lng: p[1] }; }));
+        tr.line.setPath(pts.map(function(p) { return { lat: p[0], lng: p[1] }; }));
+        saveTrails();
+    }
+
+    if (marker.trail !== tr) {
+        // Wrap setMap() so the polyline follows the marker's visibility/removal
+        marker.trail = tr;
+        var origSetMap = marker.setMap;
+        marker.setMap = function(m) {
+            origSetMap.call(this, m);
+            if (this.trail && this.trail.line) this.trail.line.setMap(m ? m : null);
+        };
     }
 };
