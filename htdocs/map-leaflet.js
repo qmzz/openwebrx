@@ -19,135 +19,9 @@ var mapSources = [
             gcj: true
         }
     },
-    {
-        name: 'OpenStreetMap',
-        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-        options: {
-            maxZoom: 19,
-            attribution: '© OpenStreetMap'
-        },
-    },
-    {
-        name: 'OpenTopoMap',
-        url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
-        options: {
-            maxZoom: 17,
-            attribution: 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="http://viewfinderpanoramas.org">SRTM</a> | Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)'
-        }
-    },
-    {
-        name: 'Esri WorldTopo',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-        config: {
-            attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, TomTom, Intermap, iPC, USGS, FAO, NPS, NRCAN, GeoBase, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), and the GIS User Community'
-        }
-    },
-    {
-        name: 'Esri WorldStreet',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-        options: {
-            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom, 2012'
-        }
-    },
-    {
-        name: 'Esri WorldImagery',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        options: {
-            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
-        }
-    },
-    {
-        name: 'Esri NatGeoWorld',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}',
-        options: {
-            attribution: 'Tiles &copy; Esri &mdash; National Geographic, Esri, DeLorme, NAVTEQ, UNEP-WCMC, USGS, NASA, ESA, METI, NRCAN, GEBCO, NOAA, iPC',
-            maxZoom: 16
-        }
-    },
-    {
-        name: 'Esri WorldGray',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        options: {
-            attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-            maxZoom: 16
-        }
-    },
-    {
-        name: 'CartoDB Positron',
-        url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-        options: {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            subdomains: 'abcd',
-            maxZoom: 20
-        }
-    },
-    {
-        name: 'CartoDB DarkMatter',
-        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-        options: {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            subdomains: 'abcd',
-            maxZoom: 20
-        }
-    },
-    {
-        name: 'CartoDB Voyager',
-        url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-        options: {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            subdomains: 'abcd',
-            maxZoom: 20
-        }
-    },
-    {
-        name: 'Stadia Alidade',
-        url: 'https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png',
-        config: {
-            maxZoom: 20,
-            noWrap: true,
-            attribution: '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a>, &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="http://openstreetmap.org">OpenStreetMap</a> contributors',
-        },
-        info: 'In order to use Stadia maps, you must register. Once registered, you can whitelist your domain within your account settings.'
-    },
-    {
-        name: 'Stadia AlidadeDark',
-        url: 'https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png',
-        config: {
-            maxZoom: 20,
-            noWrap: true,
-            attribution: '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a>, &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="http://openstreetmap.org">OpenStreetMap</a> contributors'
-        },
-        info: 'In order to use Stadia maps, you must register. Once registered, you can whitelist your domain within your account settings.'
-    },
 ];
 
 var mapExtraLayers = [
-    {
-        name: 'OpenWeatherMap',
-        url: 'https://tile.openweathermap.org/map/{layer}/{z}/{x}/{y}.png?appid={apikey}',
-        options: {
-            layer: 'clouds_new',
-            attribution: 'Map data: &copy; OpenWeatherMap'
-        },
-        depends: "weather_key"
-    },
-    {
-        name: 'OpenWeatherMap',
-        url: 'https://tile.openweathermap.org/map/{layer}/{z}/{x}/{y}.png?appid={apikey}',
-        options: {
-            layer: 'precipitation_new',
-            attribution: 'Map data: &copy; OpenWeatherMap'
-        },
-        depends: "weather_key"
-    },
-    {
-        name: 'WeatherRadar-USA',
-        url: 'http://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png',
-        options: {
-            attribution: 'Map data: &copy; Iowa State University'
-        },
-        depends: "!weather_key"
-    },
     {
         name: 'OpenSeaMap',
         url: 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png',
@@ -208,6 +82,13 @@ function mapPos(lat, lon) {
 function mapPts(pts) {
     if (!USE_GCJ02) return pts;
     return pts.map(function (p) { return wgs2gcj(p[0], p[1]); });
+}
+
+// 当前选中的底图索引（越界/未设置时回退到第 0 项）
+function currentMapIdx() {
+    var i = LS.loadInt('leaflet_map_idx');
+    if (typeof i !== 'number' || !(i >= 0 && i < mapSources.length)) i = 0;
+    return i;
 }
 
 // Reasonable defaults, will be overriden by server
@@ -312,7 +193,7 @@ MapManager.prototype.removeReceiver = function() {
 
 MapManager.prototype.initializeMap = async function(receiver_gps, api_key, weather_key) {
     // 选定底图决定坐标体系（高德等 gcj:true 的底图需要 GCJ-02）
-    var _map_idx = LS.loadInt('leaflet_map_idx');
+    var _map_idx = currentMapIdx();
     var _selSource = mapSources[_map_idx] || mapSources[0];
     USE_GCJ02 = !!(_selSource && _selSource.options && _selSource.options.gcj);
 
@@ -389,7 +270,7 @@ MapManager.prototype.initializeMap = async function(receiver_gps, api_key, weath
             }
         });
 
-        var map_idx = LS.loadInt('leaflet_map_idx'); // should return 0 if not found
+        var map_idx = currentMapIdx(); // 越界/未设置 → 0
         $.each(mapSources, function (idx, ms) {
             $('#openwebrx-map-source').append(
                 $('<option></option>')
