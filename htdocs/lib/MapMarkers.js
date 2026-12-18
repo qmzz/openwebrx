@@ -130,12 +130,17 @@ MarkerManager.prototype.remove = function(id) {
 
 MarkerManager.prototype.ageAll = function() {
     var now = new Date().getTime();
+    var self = this;
     var data = this.markers;
     $.each(data, function(id, x) {
-        if (x.ttl && now >= x.ttl)
-            this.remove(id);
+        // x.ttl is a relative duration in ms (server: map_position_retention_time),
+        // so expiry = lastseen + ttl. (Inside $.each `this` is the marker, not
+        // the manager; calling this.remove() only killed the DOM node, leaving
+        // the marker layer and its trail line behind.)
+        if (x.ttl && x.lastseen && now >= x.lastseen + x.ttl)
+            self.remove(id);
         else if (x.lastseen && !x.age(now - x.lastseen))
-            this.remove(id);
+            self.remove(id);
     });
 };
 
