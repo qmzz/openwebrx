@@ -1,5 +1,25 @@
 var mapSources = [
     {
+        name: '高德地图',
+        url: 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
+        options: {
+            subdomains: '1234',
+            maxZoom: 18,
+            attribution: '地图数据 &copy; 高德地图',
+            gcj: true
+        }
+    },
+    {
+        name: '高德卫星',
+        url: 'https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}',
+        options: {
+            subdomains: '1234',
+            maxZoom: 18,
+            attribution: '影像 &copy; 高德地图',
+            gcj: true
+        }
+    },
+    {
         name: 'OpenStreetMap',
         url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
         options: {
@@ -144,6 +164,52 @@ var mapExtraLayers = [
     },
 ];
 
+//
+// GCJ-02 coordinate support:
+// 高德/腾讯等国内底图用 GCJ-02 坐标，与 GPS (WGS-84) 有数百米偏移。
+// 当选中带 gcj:true 的底图时，所有画到地图上的点先做 WGS-84 → GCJ-02 转换。
+//
+var USE_GCJ02 = false;
+
+function _gcjOutOfChina(lat, lon) {
+    return lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271;
+}
+function _gcjTransformLat(x, y) {
+    var r = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+    r += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+    r += (20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin(y / 3.0 * Math.PI)) * 2.0 / 3.0;
+    r += (160.0 * Math.sin(y / 12.0 * Math.PI) + 320.0 * Math.sin(y * Math.PI / 30.0)) * 2.0 / 3.0;
+    return r;
+}
+function _gcjTransformLon(x, y) {
+    var r = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+    r += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+    r += (20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin(x / 3.0 * Math.PI)) * 2.0 / 3.0;
+    r += (150.0 * Math.sin(x / 12.0 * Math.PI) + 300.0 * Math.sin(x / 30.0 * Math.PI)) * 2.0 / 3.0;
+    return r;
+}
+function wgs2gcj(lat, lon) {
+    if (_gcjOutOfChina(lat, lon)) return [lat, lon];
+    var dLat = _gcjTransformLat(lon - 105.0, lat - 35.0);
+    var dLon = _gcjTransformLon(lon - 105.0, lat - 35.0);
+    var radLat = lat / 180.0 * Math.PI;
+    var magic = Math.sin(radLat);
+    magic = 1 - 0.00669342162296594323 * magic * magic;
+    var sqrtMagic = Math.sqrt(magic);
+    dLat = (dLat * 180.0) / ((6378245.0 * (1 - 0.00669342162296594323)) / (magic * sqrtMagic) * Math.PI);
+    dLon = (dLon * 180.0) / (6378245.0 / sqrtMagic * Math.cos(radLat) * Math.PI);
+    return [lat + dLat, lon + dLon];
+}
+// 把 WGS-84 的 [lat, lon] 映射到当前底图的坐标体系
+function mapPos(lat, lon) {
+    return USE_GCJ02 ? wgs2gcj(lat, lon) : [lat, lon];
+}
+// 同上，作用于 [[lat, lon], ...] 列表（航迹）
+function mapPts(pts) {
+    if (!USE_GCJ02) return pts;
+    return pts.map(function (p) { return wgs2gcj(p[0], p[1]); });
+}
+
 // Reasonable defaults, will be overriden by server
 var retention_time = 2 * 60 * 60 * 1000;
 var call_retention_time = 15 * 60;
@@ -245,6 +311,11 @@ MapManager.prototype.removeReceiver = function() {
 }
 
 MapManager.prototype.initializeMap = async function(receiver_gps, api_key, weather_key) {
+    // 选定底图决定坐标体系（高德等 gcj:true 的底图需要 GCJ-02）
+    var _map_idx = LS.loadInt('leaflet_map_idx');
+    var _selSource = mapSources[_map_idx] || mapSources[0];
+    USE_GCJ02 = !!(_selSource && _selSource.options && _selSource.options.gcj);
+
     if (map) {
         receiverMarker.setLatLng(receiver_gps.lat, receiver_gps.lon);
         receiverMarker.setMarkerOptions(this.config);
@@ -261,7 +332,7 @@ MapManager.prototype.initializeMap = async function(receiver_gps, api_key, weath
         await $.getScript('https://cdn.jsdelivr.net/npm/leaflet-textpath@1.2.3/leaflet.textpath.min.js');
 
         // create map
-        map = L.map('openwebrx-map', { zoomControl: false, worldCopyJump: true }).setView([receiver_gps.lat, receiver_gps.lon], 5);
+        map = L.map('openwebrx-map', { zoomControl: false, worldCopyJump: true }).setView(mapPos(receiver_gps.lat, receiver_gps.lon), 5);
 
         // add zoom control
         new L.Control.Zoom({ position: 'bottomright' }).addTo(map);
@@ -382,12 +453,17 @@ MapManager.prototype.initializeMap = async function(receiver_gps, api_key, weath
         $('#openwebrx-map-source').on('change', function (e) {
             var id = this.value;
             var m = mapSources[id];
+            LS.save('leaflet_map_idx', id);
+            // 换了坐标体系（WGS-84 ↔ GCJ-02）→ 刷新页面，让所有标记按新体系重新投影
+            if (!!(m.options && m.options.gcj) !== USE_GCJ02) {
+                window.location.reload();
+                return;
+            }
             $.each(mapSources, function (idx, ms) {
                 if (map.hasLayer(ms.layer))
                     map.removeLayer(ms.layer);
             });
             map.addLayer(m.layer);
-            LS.save('leaflet_map_idx', id);
             $('#openwebrx-map-extralayers').find('input').each(function (idx, inp) {
                 if ($(inp).is(':checked')) {
                     addMapOverlay($(inp).attr('name'));
@@ -621,7 +697,7 @@ MapManager.prototype.updateTrail = function(callsign, marker, loc) {
     tr.last = Date.now();
 
     if (!tr.line) {
-        tr.line = L.polyline(tr.pts, { color: '#00d0ff', weight: 2, opacity: 0.85, interactive: false });
+        tr.line = L.polyline(mapPts(tr.pts), { color: '#00d0ff', weight: 2, opacity: 0.85, interactive: false });
     }
 
     var pts = tr.pts;
@@ -632,7 +708,7 @@ MapManager.prototype.updateTrail = function(callsign, marker, loc) {
     if (!last || Math.abs(last[0] - lat) > TRAIL_MIN_STEP || Math.abs(last[1] - lon) > TRAIL_MIN_STEP) {
         pts.push([lat, lon]);
         if (pts.length > TRAIL_MAX_POINTS) pts.shift();
-        tr.line.setLatLngs(pts);
+        tr.line.setLatLngs(mapPts(pts));
         saveTrails();
     }
 

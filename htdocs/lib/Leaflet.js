@@ -41,8 +41,9 @@ LMarker.prototype.setMarkerOpacity = function(opacity) {
 };
 
 LMarker.prototype.setLatLng = function(lat, lon) {
-    this._marker.setLatLng([lat, lon]);
-    this.position = new posObj([lat, lon]);
+    var p = (typeof mapPos === 'function') ? mapPos(lat, lon) : [lat, lon];
+    this._marker.setLatLng(p);
+    this.position = new posObj(p);
 };
 
 LMarker.prototype.setTitle = function(title) {
@@ -89,8 +90,9 @@ LLocator.prototype.setMap = function(map = null) {
 };
 
 LLocator.prototype.setCenter = function(lat, lon) {
-    this.center = [lat, lon];
-    this._rect.setBounds([[lat - 0.5, lon - 1], [lat + 0.5, lon + 1]]);
+    var p = (typeof mapPos === 'function') ? mapPos(lat, lon) : [lat, lon];
+    this.center = p;
+    this._rect.setBounds([[p[0] - 0.5, p[1] - 1], [p[0] + 0.5, p[1] + 1]]);
 };
 
 LLocator.prototype.setColor = function(color) {
@@ -144,7 +146,9 @@ LCall.prototype.setMap = function(map = null) {
 };
 
 LCall.prototype.setEnds = function(lat1, lon1, lat2, lon2) {
-    this._line.setLatLngs([[lat1, lon1], [lat2, lon2]]);
+    var a = (typeof mapPos === 'function') ? mapPos(lat1, lon1) : [lat1, lon1];
+    var b = (typeof mapPos === 'function') ? mapPos(lat2, lon2) : [lat2, lon2];
+    this._line.setLatLngs([a, b]);
     const totalDistance = (this._line.statistics.totalDistance !== undefined
         ? (this._line.statistics.totalDistance > 10000)
             ? (this._line.statistics.totalDistance / 1000).toFixed(0) + ' km'
