@@ -46,13 +46,9 @@ class MapController(WebpageController):
         self.serve_template("map-{}.html".format(self.map_type()), **self.template_variables())
 
     def header_variables(self):
-        # Invert map type for the "map" toolbar icon
-        variables = super().header_variables();
-        type = self.map_type()
-        if type == "google":
-            variables.update({ "map_type" : "?type=leaflet" })
-        elif type == "leaflet":
-            variables.update({ "map_type" : "?type=google" })
+        # Map toolbar icon: always link to the default engine (configured map_type),
+        # do NOT toggle to google (unreachable in CN, causes a blank map page).
+        variables = super().header_variables()
         return variables
 
     def map_type(self):
