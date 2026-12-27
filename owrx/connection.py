@@ -170,7 +170,7 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         self.lastProfileChange = time.time()
         self.robotAlert = ClientRegistry.getSharedInstance().robotScore(self)
         # Ban the suspected robot
-        if self.robotAlert >= 30 and self.stack["bot_ban_enabled"]:
+        if self.robotAlert >= 30 and Config.get()["bot_ban_enabled"]:
             ClientRegistry.getSharedInstance().banClient(self, 60 * 12)
 
         try:
@@ -375,9 +375,8 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
 
                 elif message["type"] == "txcontrol":
                     if "action" in message and "params" in message:
-                        dsp = self.getDsp()
-                        if dsp is not None and self._allowed(message["params"]):
-                            dsp.setProperty("rig_transmit", message["action"] == "start")
+                        if self.dsp and self._allowed(message["params"]):
+                            self.getDsp().setTransmit(message["action"] == "start")
 
             else:
                 logger.warning("received message without type: {0}".format(message))
